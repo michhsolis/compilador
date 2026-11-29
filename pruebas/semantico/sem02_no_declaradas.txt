@@ -1,0 +1,8 @@
+// Error: variables y funciones usadas sin declararse
+int main() {
+    int a = 10;
+    int b = a + c;
+    resultado = a * 2;
+    return b + d;
+}
+$

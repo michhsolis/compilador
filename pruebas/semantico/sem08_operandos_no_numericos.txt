@@ -1,0 +1,14 @@
+// Error: operaciones con valores que no son numeros
+int main() {
+    string s = "abc";
+    char letra = 'g';
+    float f = 2.5;
+    int n = 3;
+    int r1 = s * 2;
+    int r2 = letra - 1;
+    int r3 = n % f;
+    int r4 = f << 1;
+    float r5 = -s;
+    return n;
+}
+$

@@ -1,0 +1,14 @@
+// Error: asignaciones y comparaciones con tipos que no coinciden
+int main() {
+    int edad = 20;
+    float precio = 99.5;
+    string nombre = "Gilberto";
+    char inicial = 'G';
+    int entero = precio;
+    edad = nombre;
+    int igual = nombre == "Gil";
+    int mezcla = inicial == edad;
+    float ok = edad;
+    return edad;
+}
+$

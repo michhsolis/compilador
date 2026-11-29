@@ -1,0 +1,10 @@
+// Error: divisor constante igual a cero
+int main() {
+    int a = 10;
+    int b = a / 0;
+    float c = 5.5 / (3 - 3);
+    int r = a % 0;
+    float d = a / 2.0;
+    return b + r;
+}
+$

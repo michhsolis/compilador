@@ -1,0 +1,22 @@
+// Error: condiciones invalidas en if, while y for
+void avisar() {
+}
+
+int main() {
+    int n = 5;
+    string texto = "hola";
+    if (texto) {
+        n = 1;
+    }
+    while (avisar()) {
+        n = n - 1;
+    }
+    for (int k = 0; "fin"; k = k + 1) {
+        n = k;
+    }
+    if (n > 0 && texto) {
+        n = 2;
+    }
+    return n;
+}
+$

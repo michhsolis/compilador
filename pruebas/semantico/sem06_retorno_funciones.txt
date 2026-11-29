@@ -1,0 +1,27 @@
+// Error: retornos que no coinciden con el tipo de la funcion
+int suma(int a, int b) {
+    return a + b + 0.5;
+}
+
+float mitad(int v) {
+    return v / 2.0;
+}
+
+void saludar() {
+    return 1;
+}
+
+int signo(int v) {
+    if (v > 0) {
+        return 1;
+    }
+}
+
+string vacia() {
+    return;
+}
+
+int main() {
+    return suma(1, 2);
+}
+$
