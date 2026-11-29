@@ -20,6 +20,14 @@ except ImportError:
         pass
 
 
+# [CAMBIO 6 - Gil] Analizador semantico (Practica 3). Mismo esquema: si no esta,
+# la interfaz sigue funcionando sin la validacion semantica.
+try:
+    import analizador_semantico
+except ImportError:
+    analizador_semantico = None
+
+
 def arbol_de_ejemplo():
     """Arbol armado a mano (equivale a pruebas/prueba1.txt). Se usa solo
     mientras el analizador sintactico no este integrado."""
@@ -69,6 +77,8 @@ class Interfaz(tk.Tk):
         ttk.Button(barra, text="Analizar lexico", command=self.analizar_lexico).pack(side="left", padx=2)
         # [CAMBIO 3] Nuevo boton: lexico + sintactico, muestra el AST
         ttk.Button(barra, text="Generar AST", command=self.generar_ast).pack(side="left", padx=2)
+        # [CAMBIO 7 - Gil] Nuevo boton: lexico + sintactico + semantico
+        ttk.Button(barra, text="Analisis semantico", command=self.analisis_semantico).pack(side="left", padx=2)
         ttk.Button(barra, text="Generar TAC", command=self.generar_tac).pack(side="left", padx=2)
         ttk.Button(barra, text="Limpiar", command=self.limpiar).pack(side="left", padx=2)
 
@@ -112,6 +122,21 @@ class Interfaz(tk.Tk):
         # [CAMBIO 4] Pestana nueva AL FINAL (indice 4) para no mover los indices
         # existentes: Tokens=0, Conteo=1, Errores=2, TAC=3, AST=4
         self.txt_ast = self._pestana_texto(der, "AST")
+        # [CAMBIO 8 - Gil] Pestanas nuevas al final: Semantico=5, Tabla de simbolos=6
+        self.txt_semantico = self._pestana_texto(der, "Semantico")
+        tab_sim = ttk.Frame(der)
+        cols = ("n", "nombre", "categoria", "tipo", "ambito", "nivel", "linea")
+        self.tabla_sim = ttk.Treeview(tab_sim, columns=cols, show="headings")
+        for c, t, w in [("n", "#", 40), ("nombre", "Nombre", 110), ("categoria", "Categoria", 90),
+                        ("tipo", "Tipo", 130), ("ambito", "Ambito", 140), ("nivel", "Nivel", 50),
+                        ("linea", "Linea", 50)]:
+            self.tabla_sim.heading(c, text=t)
+            self.tabla_sim.column(c, width=w, anchor="w")
+        sb3 = ttk.Scrollbar(tab_sim, command=self.tabla_sim.yview)
+        self.tabla_sim.configure(yscrollcommand=sb3.set)
+        sb3.pack(side="right", fill="y")
+        self.tabla_sim.pack(fill="both", expand=True)
+        der.add(tab_sim, text="Tabla de simbolos")
         self.notebook = der
 
         # Barra de estado (abajo)
@@ -215,9 +240,48 @@ class Interfaz(tk.Tk):
         self.estado.set("AST generado." + (" (arbol de ejemplo)" if aviso else ""))
         self.notebook.select(4)
 
-    def generar_tac(self):
-        # Lexico + sintactico: el TAC solo tiene sentido si no hay errores previos
+    # [CAMBIO 9 - Gil] Metodos nuevos para el semantico ---------------------
+    def _validar(self):
+        """Lexico + sintactico + semantico. Regresa (arbol, aviso) o None si hubo
+        errores semanticos (quedan en la pestana 'Errores' y resaltados)."""
         r = self._parsear()
+        if r is None or analizador_semantico is None:
+            return r
+        arbol, aviso = r
+        res = analizador_semantico.analizar_semantico(arbol)
+
+        # Pestana Semantico, tabla de simbolos y AST decorado (con tipos)
+        self._escribir(self.txt_semantico, analizador_semantico.reporte(res))
+        self.tabla_sim.delete(*self.tabla_sim.get_children())
+        for i, s in enumerate(res.simbolos, 1):
+            self.tabla_sim.insert("", "end", values=(i, s.nombre, s.categoria, s.tipo_texto(),
+                                                      s.ambito, s.nivel, s.linea))
+        self._escribir(self.txt_ast, aviso + analizador_semantico.arbol_texto(arbol))
+
+        if not res.ok:
+            self._escribir(self.txt_errores, "\n".join(str(e) for e in res.errores))
+            for e in res.errores:                     # el AST solo trae linea: se resalta completa
+                if e.linea > 0:
+                    self.editor.tag_add("error", f"{e.linea}.0", f"{e.linea}.end")
+            self.estado.set(f"Semantico: {len(res.errores)} error(es).")
+            self.notebook.select(2)                   # pestana Errores
+            messagebox.showerror("Errores semanticos",
+                                 f"Se encontraron {len(res.errores)} error(es). Ver pestana 'Errores'.")
+            return None
+        return arbol, aviso
+
+    def analisis_semantico(self):
+        r = self._validar()
+        if r is None:
+            return
+        self._escribir(self.txt_errores, "Sin errores lexicos, sintacticos ni semanticos.")
+        self.estado.set("Analisis semantico correcto.")
+        self.notebook.select(5)
+
+    def generar_tac(self):
+        # [CAMBIO 10 - Gil] Lexico + sintactico + semantico: si el programa tiene
+        # errores semanticos ya no se genera el TAC.
+        r = self._validar()
         if r is None:
             return
         arbol, aviso = r
@@ -231,8 +295,9 @@ class Interfaz(tk.Tk):
             messagebox.showerror("Error", f"{type(e).__name__}: {e}")
             return
 
-        self._escribir(self.txt_ast, aviso + arbol_a_texto(arbol))
-        self._escribir(self.txt_errores, "Sin errores lexicos ni sintacticos.")
+        if analizador_semantico is None:              # si hay semantico, ya mostro el AST decorado
+            self._escribir(self.txt_ast, aviso + arbol_a_texto(arbol))
+        self._escribir(self.txt_errores, "Sin errores lexicos, sintacticos ni semanticos.")
         self._escribir(self.txt_tac, aviso + tac.a_texto() + "\n\n--- Cuadruplas ---\n" + tac.a_cuadruplas_texto())
         self.estado.set(f"TAC generado: {len(tac)} instrucciones." + (" (arbol de ejemplo)" if aviso else ""))
         self.notebook.select(3)
@@ -240,8 +305,10 @@ class Interfaz(tk.Tk):
     def limpiar(self):
         self.editor.delete("1.0", "end")
         self.tabla.delete(*self.tabla.get_children())
-        for t in (self.txt_conteo, self.txt_errores, self.txt_tac, self.txt_ast):   # + txt_ast
+        for t in (self.txt_conteo, self.txt_errores, self.txt_tac, self.txt_ast,   # + txt_ast
+                  self.txt_semantico):                                                 # + Gil
             self._escribir(t, "")
+        self.tabla_sim.delete(*self.tabla_sim.get_children())
         self.resultado = None
         self.estado.set("Listo.")
 
