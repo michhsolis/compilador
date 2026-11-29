@@ -1,3 +1,5 @@
+import io
+from contextlib import redirect_stdout
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -6,10 +8,16 @@ from analizador_lexico import analizar, TipoToken
 from generador_intermedio import GeneradorTAC, Nodo, ErrorGeneracion
 
 
+# [CAMBIO 1] Tambien se importa ErrorSintactico. Si el sintactico no esta, se define
+# una clase vacia para que el 'except ErrorSintactico' de mas abajo no falle.
 try:
     import analizador_sintactico
+    from analizador_sintactico import ErrorSintactico
 except ImportError:
     analizador_sintactico = None
+
+    class ErrorSintactico(Exception):
+        pass
 
 
 def arbol_de_ejemplo():
@@ -35,6 +43,15 @@ def arbol_de_ejemplo():
         ])])])
 
 
+# [CAMBIO 2] Nodo.imprimir() escribe en consola; aqui se captura ese texto para
+# mostrarlo en una pestana (sin modificar generador_intermedio.py).
+def arbol_a_texto(arbol):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        arbol.imprimir()
+    return buf.getvalue()
+
+
 class Interfaz(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -50,6 +67,8 @@ class Interfaz(tk.Tk):
         barra.pack(fill="x")
         ttk.Button(barra, text="Abrir archivo", command=self.abrir_archivo).pack(side="left", padx=2)
         ttk.Button(barra, text="Analizar lexico", command=self.analizar_lexico).pack(side="left", padx=2)
+        # [CAMBIO 3] Nuevo boton: lexico + sintactico, muestra el AST
+        ttk.Button(barra, text="Generar AST", command=self.generar_ast).pack(side="left", padx=2)
         ttk.Button(barra, text="Generar TAC", command=self.generar_tac).pack(side="left", padx=2)
         ttk.Button(barra, text="Limpiar", command=self.limpiar).pack(side="left", padx=2)
 
@@ -90,6 +109,9 @@ class Interfaz(tk.Tk):
         self.txt_conteo = self._pestana_texto(der, "Conteo")
         self.txt_errores = self._pestana_texto(der, "Errores")
         self.txt_tac = self._pestana_texto(der, "Codigo intermedio (TAC)")
+        # [CAMBIO 4] Pestana nueva AL FINAL (indice 4) para no mover los indices
+        # existentes: Tokens=0, Conteo=1, Errores=2, TAC=3, AST=4
+        self.txt_ast = self._pestana_texto(der, "AST")
         self.notebook = der
 
         # Barra de estado (abajo)
@@ -156,22 +178,51 @@ class Interfaz(tk.Tk):
         self.estado.set(f"Lexico: {res.total_tokens} tokens validos, {res.total_errores} errores.")
         self.notebook.select(0)
 
-    def generar_tac(self):
-        # Primero el lexico: el TAC solo tiene sentido si no hay errores lexicos
+    # [CAMBIO 5] Metodos nuevos para el sintactico ---------------------------
+    def _parsear(self):
+        """Lexico + sintactico. Regresa (arbol, aviso) o None si hubo errores
+        (los errores ya quedaron en la pestana 'Errores' y resaltados)."""
         self.analizar_lexico()
         if self.resultado is None:
-            return
+            return None
         if self.resultado.errores:
-            messagebox.showerror("Errores lexicos", "Corrige los errores lexicos antes de generar el TAC.")
-            return
+            messagebox.showerror("Errores lexicos", "Corrige los errores lexicos antes de continuar.")
+            return None
 
-        aviso = ""
+        if analizador_sintactico is None:
+            return arbol_de_ejemplo(), \
+                "(Sintactico aun no integrado: ARBOL DE EJEMPLO, no del codigo escrito)\n\n"
         try:
-            if analizador_sintactico is not None:
-                arbol = analizador_sintactico.parsear(self.resultado.tokens)
-            else:
-                arbol = arbol_de_ejemplo()
-                aviso = "(Sintactico aun no integrado: TAC del ARBOL DE EJEMPLO, no del codigo escrito)\n\n"
+            return analizador_sintactico.parsear(self.resultado.tokens), ""
+        except ErrorSintactico as e:
+            self._escribir(self.txt_errores, "\n".join(str(x) for x in e.errores))
+            for x in e.errores:                      # resalta cada error en el editor
+                ini = f"{x.linea}.{max(x.columna - 1, 0)}"
+                self.editor.tag_add("error", ini, f"{ini}+{max(len(x.lexema), 1)}c")
+            self.estado.set(f"Sintactico: {len(e.errores)} error(es).")
+            self.notebook.select(2)                  # pestana Errores
+            messagebox.showerror("Errores sintacticos",
+                                 f"Se encontraron {len(e.errores)} error(es). Ver pestana 'Errores'.")
+            return None
+
+    def generar_ast(self):
+        r = self._parsear()
+        if r is None:
+            return
+        arbol, aviso = r
+        self._escribir(self.txt_ast, aviso + arbol_a_texto(arbol))
+        self._escribir(self.txt_errores, "Sin errores lexicos ni sintacticos.")
+        self.estado.set("AST generado." + (" (arbol de ejemplo)" if aviso else ""))
+        self.notebook.select(4)
+
+    def generar_tac(self):
+        # Lexico + sintactico: el TAC solo tiene sentido si no hay errores previos
+        r = self._parsear()
+        if r is None:
+            return
+        arbol, aviso = r
+
+        try:
             tac = GeneradorTAC().generar(arbol)
         except ErrorGeneracion as e:
             messagebox.showerror("Error al generar TAC", str(e))
@@ -180,6 +231,8 @@ class Interfaz(tk.Tk):
             messagebox.showerror("Error", f"{type(e).__name__}: {e}")
             return
 
+        self._escribir(self.txt_ast, aviso + arbol_a_texto(arbol))
+        self._escribir(self.txt_errores, "Sin errores lexicos ni sintacticos.")
         self._escribir(self.txt_tac, aviso + tac.a_texto() + "\n\n--- Cuadruplas ---\n" + tac.a_cuadruplas_texto())
         self.estado.set(f"TAC generado: {len(tac)} instrucciones." + (" (arbol de ejemplo)" if aviso else ""))
         self.notebook.select(3)
@@ -187,7 +240,7 @@ class Interfaz(tk.Tk):
     def limpiar(self):
         self.editor.delete("1.0", "end")
         self.tabla.delete(*self.tabla.get_children())
-        for t in (self.txt_conteo, self.txt_errores, self.txt_tac):
+        for t in (self.txt_conteo, self.txt_errores, self.txt_tac, self.txt_ast):   # + txt_ast
             self._escribir(t, "")
         self.resultado = None
         self.estado.set("Listo.")
