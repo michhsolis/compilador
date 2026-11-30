@@ -1,0 +1,22 @@
+// Operaciones logicas AND, OR, NOT y comparaciones
+int main() {
+    int x = 5, y = 0, r = 0;
+    if (x > 3 && y == 0) {
+        r = r + 1;
+    }
+    if (x < 3 || y == 0) {
+        r = r + 2;
+    }
+    if (!y) {
+        r = r + 4;
+    }
+    if (!(x > 3)) {
+        r = r + 8;
+    }
+    if (x >= 5 && x <= 5 && x != 6) {
+        r = r + 16;
+    }
+    int z = x > 3;
+    int w = (x == 5) && (y != 0) || z;
+    return r + z * 100 + w * 1000;
+}

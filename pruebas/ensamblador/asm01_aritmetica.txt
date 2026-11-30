@@ -1,0 +1,20 @@
+// Aritmetica: suma, resta, multiplicacion, division y modulo (enteros y float), desplazamientos
+int main() {
+    int a = 17, b = 5;
+    int suma = a + b;
+    int resta = a - b;
+    int mult = a * b;
+    int div = a / b;
+    int mod = a % b;
+    int negdiv = (0 - a) / b;
+    int negmod = (0 - a) % b;
+    int desp = (1 << 4) + (256 >> 3);
+    int neg = -a;
+    float f = a;
+    float g = f / 2;
+    int bono = 0;
+    if (g > 8.4 && g < 8.6) {
+        bono = 1000;
+    }
+    return suma + resta * 2 + mult - div * 100 + mod + negdiv + negmod + desp + neg + bono;
+}

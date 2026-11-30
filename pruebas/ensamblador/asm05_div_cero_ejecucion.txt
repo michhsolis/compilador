@@ -1,0 +1,7 @@
+// Compila bien (el semantico solo detecta division entre una CONSTANTE cero),
+// pero falla al EJECUTAR: el simulador debe reportar "Division entre cero".
+int main() {
+    int d = 0;
+    int r = 10 / d;
+    return r;
+}

@@ -6,6 +6,9 @@ from tkinter import ttk, filedialog, messagebox
 
 from analizador_lexico import analizar, TipoToken
 from generador_intermedio import GeneradorTAC, Nodo, ErrorGeneracion
+# [CAMBIO 11 - Poncho] Ensamblador (Practica 4): TAC -> pseudo-ensamblador + simulador
+from generador_ensamblador import traducir, ErrorEnsamblador, ErrorEjecucion
+from generador_ensamblador import ejecutar as simular_asm
 
 
 # [CAMBIO 1] Tambien se importa ErrorSintactico. Si el sintactico no esta, se define
@@ -66,6 +69,8 @@ class Interfaz(tk.Tk):
         self.title("Compilador - Practica 1: Lexico y Codigo Intermedio")
         self.geometry("1000x620")
         self.resultado = None          # ultimo ResultadoLexico
+        self.tac = None                # [CAMBIO 12 - Poncho] ultimo TAC generado
+        self.asm = None                # [CAMBIO 12 - Poncho] ultimo ensamblado generado
         self._crear_widgets()
 
     # ------------------------------------------------------------ construccion
@@ -80,6 +85,10 @@ class Interfaz(tk.Tk):
         # [CAMBIO 7 - Gil] Nuevo boton: lexico + sintactico + semantico
         ttk.Button(barra, text="Analisis semantico", command=self.analisis_semantico).pack(side="left", padx=2)
         ttk.Button(barra, text="Generar TAC", command=self.generar_tac).pack(side="left", padx=2)
+        # [CAMBIO 13 - Poncho] Botones del ensamblador (Practica 4)
+        ttk.Button(barra, text="Generar ASM", command=self.generar_ensamblador).pack(side="left", padx=2)
+        ttk.Button(barra, text="Ejecutar", command=self.ejecutar_programa).pack(side="left", padx=2)
+        ttk.Button(barra, text="Guardar ASM", command=self.guardar_asm).pack(side="left", padx=2)
         ttk.Button(barra, text="Limpiar", command=self.limpiar).pack(side="left", padx=2)
 
         # Dividir la ventana: editor a la izquierda, resultados a la derecha
@@ -137,6 +146,9 @@ class Interfaz(tk.Tk):
         sb3.pack(side="right", fill="y")
         self.tabla_sim.pack(fill="both", expand=True)
         der.add(tab_sim, text="Tabla de simbolos")
+        # [CAMBIO 14 - Poncho] Pestanas nuevas al final: Ensamblador=7, Ejecucion=8
+        self.txt_asm = self._pestana_texto(der, "Ensamblador (ASM)")
+        self.txt_ejecucion = self._pestana_texto(der, "Ejecucion")
         self.notebook = der
 
         # Barra de estado (abajo)
@@ -281,6 +293,7 @@ class Interfaz(tk.Tk):
     def generar_tac(self):
         # [CAMBIO 10 - Gil] Lexico + sintactico + semantico: si el programa tiene
         # errores semanticos ya no se genera el TAC.
+        self.tac = None                               # [CAMBIO 12 - Poncho] se llena solo si todo sale bien
         r = self._validar()
         if r is None:
             return
@@ -297,19 +310,69 @@ class Interfaz(tk.Tk):
 
         if analizador_semantico is None:              # si hay semantico, ya mostro el AST decorado
             self._escribir(self.txt_ast, aviso + arbol_a_texto(arbol))
+        self.tac = tac                                # [CAMBIO 12 - Poncho]
         self._escribir(self.txt_errores, "Sin errores lexicos, sintacticos ni semanticos.")
         self._escribir(self.txt_tac, aviso + tac.a_texto() + "\n\n--- Cuadruplas ---\n" + tac.a_cuadruplas_texto())
         self.estado.set(f"TAC generado: {len(tac)} instrucciones." + (" (arbol de ejemplo)" if aviso else ""))
         self.notebook.select(3)
 
+    # [CAMBIO 15 - Poncho] Metodos nuevos para el ensamblador (Practica 4) --------
+    def generar_ensamblador(self):
+        """Corre lexico -> sintactico -> semantico -> TAC (generar_tac ya valida y
+        muestra los errores) y traduce el TAC a pseudo-ensamblador."""
+        self.asm = None
+        self.generar_tac()
+        if self.tac is None:                  # hubo errores en alguna fase anterior
+            return None
+        try:
+            asm = traducir(self.tac)
+        except ErrorEnsamblador as e:
+            messagebox.showerror("Error al generar ensamblador", str(e))
+            return None
+        self.asm = asm
+        self._escribir(self.txt_asm, asm.a_texto())
+        self.estado.set(f"Ensamblador generado: {asm.total_instrucciones} instrucciones.")
+        self.notebook.select(7)
+        return asm
+
+    def ejecutar_programa(self):
+        """Genera el ensamblador y lo ejecuta en el simulador."""
+        asm = self.generar_ensamblador()
+        if asm is None:
+            return
+        try:
+            res = simular_asm(asm)
+        except ErrorEjecucion as e:
+            self._escribir(self.txt_ejecucion, f"Error en tiempo de ejecucion: {e}")
+            self.estado.set("Error en tiempo de ejecucion.")
+            self.notebook.select(8)
+            messagebox.showerror("Error de ejecucion", str(e))
+            return
+        self._escribir(self.txt_ejecucion, res.a_texto())
+        self.estado.set(f"Ejecucion terminada: main devolvio {res.valor_retorno}.")
+        self.notebook.select(8)
+
+    def guardar_asm(self):
+        """Guarda el ultimo ensamblador generado en un archivo .asm."""
+        if self.asm is None:
+            messagebox.showwarning("Aviso", "Primero genera el ensamblador (boton 'Generar ASM').")
+            return
+        ruta = filedialog.asksaveasfilename(defaultextension=".asm",
+                                            filetypes=[("Ensamblador", "*.asm"), ("Todos", "*.*")])
+        if ruta:
+            self.asm.guardar(ruta)
+            self.estado.set(f"Ensamblador guardado en: {ruta}")
+
     def limpiar(self):
         self.editor.delete("1.0", "end")
         self.tabla.delete(*self.tabla.get_children())
         for t in (self.txt_conteo, self.txt_errores, self.txt_tac, self.txt_ast,   # + txt_ast
-                  self.txt_semantico):                                                 # + Gil
+                  self.txt_semantico,                                                  # + Gil
+                  self.txt_asm, self.txt_ejecucion):                                   # + Poncho
             self._escribir(t, "")
         self.tabla_sim.delete(*self.tabla_sim.get_children())
         self.resultado = None
+        self.tac = self.asm = None                     # + Poncho
         self.estado.set("Listo.")
 
 
