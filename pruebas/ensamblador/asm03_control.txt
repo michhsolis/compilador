@@ -1,0 +1,29 @@
+// Saltos condicionales e incondicionales: if/else, while, for anidados y for(;;)
+int main() {
+    int suma = 0;
+    for (int i = 1; i <= 10; i = i + 1) {
+        if (i % 2 == 0) {
+            suma = suma + i;
+        } else {
+            suma = suma - 1;
+        }
+    }
+    int j = 0, prod = 1;
+    while (j < 5) {
+        j = j + 1;
+        prod = prod * j;
+    }
+    for (int i = 0; i < 3; i = i + 1) {
+        for (int k = 0; k < 3; k = k + 1) {
+            suma = suma + 1;
+        }
+    }
+    int n = 0;
+    for (;;) {
+        n = n + 1;
+        if (n >= 7) {
+            return suma + prod + n;
+        }
+    }
+    return 0;
+}

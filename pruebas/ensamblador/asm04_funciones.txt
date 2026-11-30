@@ -1,0 +1,43 @@
+// Funciones: parametros (orden), recursividad, globales, retorno float, llamadas anidadas
+int global = 100;
+int doble = 3 * 4;
+float tasa = 0.5;
+
+int resta(int a, int b) {
+    return a - b;
+}
+
+int fib(int n) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+int potencia(int base, int expo) {
+    int r = 1;
+    while (expo > 0) {
+        r = r * base;
+        expo = expo - 1;
+    }
+    return r;
+}
+
+float mitad(int x) {
+    return x * tasa;
+}
+
+void sumar_global(int v) {
+    global = global + v;
+}
+
+int main() {
+    sumar_global(resta(10, 3));
+    sumar_global(potencia(2, 5));
+    float m = mitad(11);
+    int ok = 0;
+    if (m > 5.4 && m < 5.6) {
+        ok = 1;
+    }
+    return fib(10) + global + ok + doble;
+}
